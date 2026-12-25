@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b26">
-  <title>共识 · Gather to One | V18.1</title>
+  <title>共识 · Gather to One | V18.4</title>
 <style>
 :root {
   color-scheme: dark;
@@ -4353,6 +4353,8 @@ body:has(.stage .hand-fan .card-wrap:is(:hover,:has(:focus-visible))) .g20-pet{v
 .stage .inspector.ins-scroll .ins-head{order:-2}
 .stage .inspector.ins-scroll .play-preview-box{order:-1}
 @media(max-height:680px){
+ .stage .inspector:has(.policy-terms) .ins-head{order:-3}
+ .stage .inspector .policy-terms{order:-1}
  .stage .inspector .ex-line{padding:4px 5px;font-size:11px}
  .stage .inspector .chk-list li{padding-block:1px}
  .stage .inspector .chk-list{gap:2px}
@@ -5939,8 +5941,10 @@ dialog[data-ob-slot],.center-modal>[data-ob-slot],.theater[data-ob-slot]{
  #dialog[data-ob-slot]:is([data-mode=agency],:has([data-move=path])) .dialog-header{margin-bottom:4px}
  #dialog[data-ob-slot] .ag-brief dl{margin:7px 0;row-gap:4px;line-height:1.42}
  #dialog[data-ob-slot] .ag-brief .dialog-actions{margin-top:6px}
- #dialog[data-ob-slot]:has([data-move=path]) .choice-list{padding:4px 0;gap:4px}
- #dialog[data-ob-slot] [data-move=path]{padding:5px 7px;gap:4px;grid-template-columns:21px 1fr auto}
+ #dialog:has([data-move=path]) .choice-list{padding:4px 0;gap:4px}
+ #dialog:has([data-move=path]) #dialog-content{padding:6px 12px}
+ #dialog:has([data-move=path]) :is(.dialog-header,.modal-text){margin-bottom:4px}
+ #dialog [data-move=path]{padding:5px 7px;gap:4px;grid-template-columns:21px 1fr auto}
 }
 .hud-tools [data-ui=deck][data-new-policy],.civic-dock[data-new-policy]{position:relative;overflow:visible}
 [data-new-policy]::after{content:"";position:absolute;top:2px;right:2px;width:8px;height:8px;box-sizing:content-box;border-radius:50%;background:#ed3c27;border:1px solid #fff1de;box-shadow:0 1px 4px #30171188;pointer-events:none;z-index:3}
@@ -6548,6 +6552,7 @@ body:has(main.simple) .sitehead{display:none!important}
  .select-stage:not(.easy-stage) .sc-head h2{font-size:19px}
  .select-stage:not(.easy-stage) .res-tile{display:grid;grid-template-columns:auto auto;align-items:center;padding:3px}
  .select-stage:not(.easy-stage) .res-tile>div{display:contents}
+ .select-stage .res-tile .first-year{display:none}
  .select-stage:not(.easy-stage) .res-tile b{font-size:14px}
  .select-stage:not(.easy-stage) .skill-box{padding:5px 8px}
  .select-stage:not(.easy-stage) .select-card [data-ui=start]{position:sticky;z-index:1;bottom:-6px;flex:none;min-height:38px;font-size:15px;box-shadow:0 4px 12px #122f4070}
@@ -8672,7 +8677,20 @@ globalThis.Exchange=(()=>{
     };
   }
 
-  function create(profile, seed, scenario = 0, custom = null, legacy=false, easy=false, rules173=false) {
+  // 仅用于完整模式新开的预设代表团。伙伴、旧档、新手和自定义仍用各自原有的数据。
+  const openingStock=[
+    [34,32,20,16],[30,22,29,19],[30,26,16,18],[34,26,23,25],
+    [27,27,16,20],[33,21,26,17],[31,21,26,16],[32,25,19,22],
+    [32,22,23,16],[35,22,28,23],[28,22,24,22],[31,36,25,16],
+    [29,24,30,18],[28,30,19,22]
+  ];
+  const delegation=id=>{
+    const p=D.countries[id],skill=p.skill.slice();
+    if(id===3)skill[3]=[["ease",3],["governance",2],["support",5]];
+    if(id===8)skill[3]=[["support",2],["guard",4]];
+    return {...p,stock:openingStock[id],skill};
+  };
+  function create(profile, seed, scenario = 0, custom = null, legacy=false, easy=false, rules173=false, rules183=false) {
     const isCustom = profile === -1;
     if ((!isCustom && !valid(profile, D.countries.length)) || !valid(scenario, D.scenarios.length) || !Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw new Error("无效的国家或议程种子");
@@ -8680,12 +8698,13 @@ globalThis.Exchange=(()=>{
     const ai = (isCustom ? D.countries : D.countries.filter(c => c !== p)).map(newCountry);
     const s = {
       facilities: [], lots: plots(-1), sites: plots(-1), profile, seed, scenario, custom: isCustom ? structuredClone(custom) : null,
-      random: seed, player: newCountry(p), ai,
+      random: seed, player: newCountry(rules183?delegation(profile):p), ai,
       relations: ai.map(() => 48), obligations: [], trust: ai.map(() => 0), deferredPartners: [[], [], [], []],
       seats: [], round: 0, actions: 0, phase: "economy", governance: 32, crisis: 28 + D.scenarios[scenario].risk, lane: -1,
       options: [], visited: [], deck: [...p.deck], upgrades: [], agreements: [], settlements: [], freight:[],
       journal: [], actionsTaken: [], offers: [], talk: null, compliance: { fulfill: 0, breach: 0 }
     };
+    if(rules183)s.rules183=true;
     if(rules173){
       s.rules173=true;
       s.easy=!!easy;
@@ -8698,8 +8717,11 @@ globalThis.Exchange=(()=>{
     return s;
   }
   // 仅供新实战和独立练习。模拟、历史存档沿用原牌库和抽取序列。
-  function createGuided(profile,seed,scenario,custom,easy=false,rules173=true){
-    return Object.assign(create(profile,seed,scenario,custom,false,easy,rules173),{experiment:1,coop:1,guided:1,deck:[]});
+  function createGuided(profile,seed,scenario,custom,easy=false,rules173=true,rules183=true,rules184=true){
+    const s=create(profile,seed,scenario,custom,false,easy,rules173,rules183&&rules173&&!easy&&profile>=0);
+    if(rules173&&!easy)s.rules182=true;
+    if(s.rules183&&rules184)s.rules184=true;
+    return Object.assign(s,{experiment:1,coop:1,guided:1,deck:[]});
   }
 
   function canInvest(c, id, prior=false) {
@@ -8802,9 +8824,43 @@ globalThis.Exchange=(()=>{
     {name:"创新驱动",building:2,output:2,tradeoff:0},
     {name:"多边协调",building:5,output:3,tradeoff:1}
   ];
+  // 按代表团顺序。贸易（财政、物资），制造（物资），创新（技术、财政、物资），多边（财政、物资）。
+  const routeYields=[
+    [2,0,5,4,-2,0,0,-3], // 中国
+    [3,1,5,4,-1,2,2,-1], // 印度
+    [4,0,4,5,-1,1,1,-1], // 巴西
+    [2,0,4,5,-1,0,0,-1], // 南非
+    [2,0,4,5,-2,2,0,-4], // 印度尼西亚
+    [3,1,4,4,-1,2,2,-1], // 德国
+    [3,1,4,4,-1,2,3,-1], // 日本
+    [4,0,5,5,-1,1,1,-1], // 土耳其
+    [3,1,3,4,-1,2,1,-1], // 美国
+    [3,2,4,5,-1,3,4,-1], // 英国
+    [3,2,4,5,-1,3,3,-1], // 法国
+    [2,0,4,3,-2,0,0,-5], // 俄罗斯
+    [3,0,3,5,-1,1,1,-1], // 韩国
+    [3,0,4,4,-1,1,2,-1] // 墨西哥
+  ];
+  function pathDelta(s,id,r) {
+    const p=paths[id];
+    if(!p)return 0;
+    const v=s.rules184&&routeYields[s.profile];
+    const boost=v?[v[0],v[2],v[3],4][id]:4;
+    if(r===p.output)return boost+Math.min(2,s.player.levels[p.building]);
+    if(r===p.tradeoff)return v?[-2,-2,v[4],v[7]][id]:-2;
+    if(!v)return 0;
+    if(r===1)return id===0?v[1]:v[5];
+    return id===3&&r===0?v[6]:0;
+  }
+  const pathSupply=(s,id)=>s.rules184&&id===3?"末届每多一国签署，展望首批多 1 件物资。":"";
+  function pathText(s,id) {
+    return D.resources.map((name,r)=>{
+      const n=pathDelta(s,id,r);
+      return n?name+" "+(n>0?"+":"−")+Math.abs(n):"";
+    }).filter(Boolean).join("，");
+  }
   function baseYield(s,c,r) {
-    const path=c===s.player && paths[s.path];
-    const delta=!path?0:path.output===r?4+Math.min(2,c.levels[path.building]):path.tradeoff===r?-2:0;
+    const delta=c===s.player?pathDelta(s,s.path,r):0;
     return Math.max(s.rules173&&c.profile.isCustom?0:1,c.profile.yield[r]+delta-(c.stability<35?2:0)-
       (s.crisis>=60 && r===1?2:0)-(r===0 && c===s.player?D.scenarios[s.scenario].budget:0));
   }
@@ -8953,8 +9009,9 @@ globalThis.Exchange=(()=>{
   const tenderCost = (s, i) => D.tenders[i][2] + (s.player.profile.trait.tender || 0);
   const cardCost = (s, id) => {
     const c = D.cards[id];
-    const base=c.cost + (s?.player.profile.trait.costs[c.resource] || 0);
-    return c.cost && Math.max(1,s?.rules173&&!s.easy?Math.ceil(base*0.55):base);
+    const base=c.cost + (s?.player?.profile.trait.costs[c.resource] || 0);
+    const fee=s?.rules173&&!s.easy?Math.ceil(base*0.55):base;
+    return c.cost && Math.max(1,fee-(s?.rules182?1:0));
   };
   const trainingCost = 5;
   function addPolicy(s,id,facility=false,budget=false){
@@ -9032,8 +9089,11 @@ globalThis.Exchange=(()=>{
         }
         const credit=strength(s)+Math.trunc((s.relations[i]-48)/3)+s.trust[i];
         // 在各届门槛下保留真实的国力、信誉、议程倾向和既往履约优势。
-        const distance=(s.easy?54:68+s.round*2)-Math.min(9,credit)-readiness-c.profile.priorities[s.round];
-        o.gap=Math.max(0,terms(s,i).support-supportGoal(s)+distance);
+        const priority=c.profile.priorities[s.round];
+        const interest=s.rules182?(priority>=8?-2:10+s.round):0;
+        const distance=(s.easy?54:68+s.round*2)+interest-Math.min(9,credit)-readiness-priority;
+        const bill=terms(s,i);
+        o.gap=Math.max(0,bill.support+(bill.pending||0)-supportGoal(s)+distance);
       }
     }
     drawRound(s);
@@ -9085,8 +9145,13 @@ globalThis.Exchange=(()=>{
     if(i>=0&&s.edition===17)breakdown.push(["综合国力",strength(s)]);
     const demand = i < 0 ? null : demandCheck(s,i,shift,paired?later:t.delay);
     if(s.coop===1&&demand&&!demand.ok&&stance.held)breakdown.push(["还价暂缓",-stance.held]);
-    const support = breakdown.reduce((sum, [, value]) => sum + value, 0);
     const cutoff = supportGoal(s);
+    // 对方分三轮确认支持。超出的部分保留，打出有效政策后逐轮确认。
+    const raw=breakdown.reduce((sum, [, value]) => sum + value, 0);
+    const rounds=stance?.rounds||0;
+    const pending=s.rules182&&stance&&rounds<3?Math.max(0,raw-cutoff+6*(3-rounds)):0;
+    if(pending)breakdown.push(["待确认支持",-pending]);
+    const support=raw-pending;
     const checks = [
       { label: "当期成本", value: now, limit, op: "≤", ok: now <= limit, hint: "降低条款成本或推迟一部分付款" },
       { label: `可用${D.resources[issue.cost]}`, value: available, limit: required, op: "≥", ok: available >= required, hint: stance?.reserve ? `国内预留 ${stance.reserve} ${D.resources[issue.cost]}。可援助或减负`+(stance.released>=2?"":"。争取该国支持或为它减负，轮末可追加 1，每届最多追加 2") : i >= 0 ? "为代表补足资源或降低成本" : "保留资源、调剂预算或降低成本" },
@@ -9095,8 +9160,20 @@ globalThis.Exchange=(()=>{
       ...(i >= 0 && s.obligations.some(a => a.partners.includes(i)) ?
         [{ label: "过往履约", value: 0, limit: 1, op: "≥", ok: false, hint: "先向该代表补交到期承诺。" }] : [])
     ];
-    const concern = checks.filter(c => !c.ok).map(c => `${c.label}${c.op === "≤" ? "超出上限" : "未达要求"}（${c.value}，要求 ${c.op} ${c.limit}）`).join("；");
-    return { now, later, limit, support, checks, breakdown, concern, demand, required };
+    const bill={now,later,limit,support,checks,breakdown,demand,required};
+    if(s.rules182&&stance){
+      Object.assign(bill,{rounds,pending});
+      if(rounds<3){
+        const counted=stance.backed===t.turn;
+        const next=3-rounds>turnLimit(s)-t.turn+Number(!counted)?"剩余轮次不够，请争取其他伙伴":
+          counted?"本轮已计入，下轮继续":"用政策提高支持、改善关系、援助或减负";
+        bill.next=next;
+        checks[2].hint=`还需谈 ${3-rounds} 轮。${next}`;
+      }
+    }
+    bill.concern=checks.filter(c => !c.ok).map(c => `${c.label}${c.op === "≤" ? "超出上限" : "未达要求"}（${c.value}，要求 ${c.op} ${c.limit}）`).join("；");
+    if(s.rules182&&stance&&rounds<3)bill.concern+=`，政策磋商 ${rounds}/3 轮`;
+    return bill;
   }
   function demandCheck(s, i,shift=0,delay=s.talk.delay) {
     const t = s.talk, o = t.stance[i];
@@ -9117,10 +9194,21 @@ globalThis.Exchange=(()=>{
   }
   const accepting = s => s.seats.filter(i => !terms(s, i).concern);
   const turnGoal = s => Math.min(s.seats.length, s.talk.turn);
+  function roundProgress(s){
+    const goal=turnGoal(s),early=!!s.rules182&&s.talk.turn<3;
+    const count=early?s.seats.filter(i=>s.talk.stance[i].rounds>=goal).length:accepting(s).length;
+    return {early,count,goal,met:count>=goal};
+  }
+  function roundText(s){
+    const {early,count,goal}=roundProgress(s);
+    if(early&&goal===1)return `本轮至少要向 1 国打出对口政策，已有 ${count} 国达标。`;
+    return early?`本轮至少要与 2 国各谈满 2 轮，已有 ${count} 国达标。`:`本轮需要 ${goal} 国同意，已有 ${count} 国同意。`;
+  }
   function recordTurn(s) {
-    const count = accepting(s).length, goal = turnGoal(s), met = count >= goal;
-    s.talk.rounds.push({ turn: s.talk.turn, count, goal, met });
-    s.announcement = `第 ${s.talk.turn} 轮${met ? "达标" : "未达标"} · ${count} 席同意（目标 ${goal}）${met ? "，世界合作 +2" : ""}`;
+    const {early,count,goal,met}=roundProgress(s);
+    s.talk.rounds.push({turn:s.talk.turn,count,goal,met,...(early?{early}: {})});
+    const status=early?`${count} 国谈满 ${goal} 轮`:`${count} 席同意`;
+    s.announcement = `第 ${s.talk.turn} 轮${met ? "达标" : "未达标"} · ${status}（目标 ${goal}）${met ? "，世界合作 +2" : ""}`;
     log(s, s.announcement);
   }
   // Use the existing turn order so offers never advance the campaign RNG.
@@ -9789,9 +9877,20 @@ globalThis.Exchange=(()=>{
         stock(s.player, c.resource, -cardCost(s, id));
         t.hand.splice(t.hand.indexOf(a), 1);
         const percent=Execution.begin(s,move.score,move.quick);
+        const relevant=s.rules173&&!s.easy&&c.effects.some(([k])=>["support","relation","aid","ease","exempt","defer"].includes(k));
+        const seats=relevant?(c.target?[b]:s.seats):[];
+        const before=s.rules182?seats.map(i=>terms(s,i)):null;
         resolvePolicy(s,id,c.target?b:-1,percent,boost);
-        if(s.rules173&&!s.easy&&c.effects.some(([k])=>["support","relation","aid","ease","exempt","defer"].includes(k))){
-          for(const i of c.target?[b]:s.seats)t.stance[i].backed=t.turn;
+        for(const [j,i] of seats.entries()){
+          const o=t.stance[i];
+          if(o.backed===t.turn)continue;
+          if(before){
+            const prev=before[j],next=terms(s,i);
+            if(o.support<=support[i]&&next.now>=prev.now&&next.now+next.later>=prev.now+prev.later&&
+               next.checks[1].value<=prev.checks[1].value&&!(next.demand?.value>prev.demand?.value))continue;
+            o.rounds=Math.min(3,(o.rounds||0)+1);
+          }
+          o.backed=t.turn;
         }
         if(!s.replayingCity&&t.hand.length<handLimit){
           if(s.player.profile.trait.hand&&t.extraDraw!==t.turn){draw(s,1);t.extraDraw=t.turn;}
@@ -9969,6 +10068,7 @@ globalThis.Exchange=(()=>{
     const support = D.cards[s.deck[slot]].target ? terms(copy, target).checks.find(x => x.label === "支持分") : null;
     return {
       effects, outlook:detail?outlook(copy):null, stock: copy.player.stock, ap: copy.talk.ap, gains: after.filter(i => !before.includes(i)),
+      ...(s.rules182?{advanced:s.seats.filter(i=>copy.talk.stance[i].rounds>(s.talk.stance[i].rounds||0))}:{}),
       losses: before.filter(i => !after.includes(i)), seats: after.length,
       support: support && { from: terms(s, target).support, to: support.value, limit: support.limit },
       eligible: !bill.concern, remainder: copy.player.stock[resource] - bill.required
@@ -9995,14 +10095,15 @@ globalThis.Exchange=(()=>{
       t.paid=BuildingPlan.sumRows(t.plan.slice(0,t.turn-1));
     }
   }
-  const snapshot = s => ({ ...(s.rules173?{rules173:true,easy:s.easy}:{}),...(s.edition===17?{edition:17}:{}),...(s.guided===1?{guided:1}:{}),...(s.coop===1?{coop:1}:{}),...(s.experiment===1?{experiment:1}:{}),version: 15, rules:3, scheduleFrom:s.scheduleFrom||0, urbanFrom:s.urbanFrom||0, cityFrom:s.cityFrom||0, economyFrom:s.economyFrom||0, civicFrom:s.civicFrom||0, priorRateUntil:s.priorRateUntil||0, classicUntil:s.classicUntil||0, legacyMoves:s.legacyMoves||0, profile: s.profile, seed: s.seed, scenario: s.scenario, custom: s.custom || null, moves: s.actionsTaken });
+  const snapshot = s => ({ ...(s.rules184?{rules184:true}:{}),...(s.rules183?{rules183:true}:{}),...(s.rules182?{rules182:true}:{}),...(s.rules173?{rules173:true,easy:s.easy}:{}),...(s.edition===17?{edition:17}:{}),...(s.guided===1?{guided:1}:{}),...(s.coop===1?{coop:1}:{}),...(s.experiment===1?{experiment:1}:{}),version: 15, rules:3, scheduleFrom:s.scheduleFrom||0, urbanFrom:s.urbanFrom||0, cityFrom:s.cityFrom||0, economyFrom:s.economyFrom||0, civicFrom:s.civicFrom||0, priorRateUntil:s.priorRateUntil||0, classicUntil:s.classicUntil||0, legacyMoves:s.legacyMoves||0, profile: s.profile, seed: s.seed, scenario: s.scenario, custom: s.custom || null, moves: s.actionsTaken });
   function restore(save, onMove) {
     if (!save || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,15].includes(save.version) || !Array.isArray(save.moves) || save.moves.length > (save.version<14?400:save.version===14?600:8192))
       throw new Error("存档版本或结构无效");
     const urban=save.version<15?save.moves.length:save.urbanFrom??0;
     if(save.guided===1&&(save.version!==15||save.experiment!==1||save.coop!==1||urban))throw new Error("指引版存档标记无效");
-    const s = save.guided===1?createGuided(save.profile,save.seed,save.scenario,save.custom,save.easy===true,save.rules173===true):
+    const s = save.guided===1?createGuided(save.profile,save.seed,save.scenario,save.custom,save.easy===true,save.rules173===true,save.rules183===true,save.rules184===true):
       create(save.profile, save.seed, save.scenario, save.custom || null,!!urban);
+    if(save.rules182!==true)delete s.rules182;
     if(save.edition===17&&s.guided)s.edition=17;
     if(save.experiment===1&&save.version===15)s.experiment=1;
     if(s.experiment===1&&save.coop===1)s.coop=1;
@@ -10048,9 +10149,9 @@ globalThis.Exchange=(()=>{
     return s;
   }
   globalThis.G20 = {
-    createGuided,strength,supportGoal,finalRound,nextRound,remaining,openingDue,compactEffect,
+    createGuided,delegation,strength,supportGoal,finalRound,nextRound,remaining,openingDue,compactEffect,roundProgress,roundText,
     policyBoost,turnIncome,freight,workload,handLimit,buildPoints,occupant,districtBonus,production,facilityInfo,adjacent:BuildingPlan.adjacent,
-    revision, projectedStock, nextBudget, refillCount, outlook, meetingContact, mission, missionStatus, paths, baseYield, previousPartner, blocPlan, transact, quote, layout, coastal, siteError, plotError, buildable, create, dispatch, error, terms, turnLimit, pressure, cardText, buildingCost, ending, eventOptions,
+    revision, projectedStock, nextBudget, refillCount, outlook, meetingContact, mission, missionStatus, paths, pathText, pathSupply, baseYield, previousPartner, blocPlan, transact, quote, layout, coastal, siteError, plotError, buildable, create, dispatch, error, terms, turnLimit, pressure, cardText, buildingCost, ending, eventOptions,
     snapshot, restore, outcomes, latest, signRound, accepting, turnGoal, gatherAmount, skipAmount, buildingOutput, shippingLanes, shippingRoute, foldAmount, skillText, cardCost,
     bulletinOptions, penalties, pledgeCost, redrawCost, tenderCost, trainingCost, latePayment, previewPlay, buildCustomProfile
   };
@@ -16050,7 +16151,7 @@ globalThis.Coach=(()=>{
   const basics=[
     goal,
     [null,"先备资源，再联络伙伴","选择发展路线，投运一处设施领取政策卡。查看本届公报，留出签署需要的资源。"],
-    [null,"每轮争取一席新支持","先看对方拒签原因。缺资源就补给，成本太高就减负。单国牌拖到入席国旗，全局牌拖到地图。"],
+    [null,"点国旗看签署条件","先看对方拒签原因。缺资源就补给，成本太高就减负。单国牌拖到入席国旗，全局牌拖到地图。"],
     [null,"跨届承诺要留有余地","签署前核对下届支出。伙伴再次入席时会记得履约情况，拖欠可能让原本支持的国家拒签。"]
   ];
   function prepare(s){
@@ -16096,7 +16197,9 @@ globalThis.Coach=(()=>{
     }
     if(t.ap>0&&t.hand.length)rows.push(['.hand-fan',"把政策拖向目标","单国牌拖到入席国旗，全局牌拖到地图。"+(Execution.canSkip(s)?"先看费用和行动点，完成挑战能增强效果，也可以直接执行。":"先完成一次政策挑战，之后可以直接执行。")]);
     const sign=G.signRound(s),n=G.turnGoal(s);
-    rows.push(['.talks-right',"第 "+t.turn+" 轮 · "+accepted.length+" 席同意，目标 "+n+" 席",
+    if(s.rules182&&G.roundProgress(s).early)rows.push(['.talks-right',"第 "+t.turn+" 轮 · 达标后世界合作 +2",
+      G.roundText(s)+(t.turn===1?"每国每轮最多计 1 次。想拿次轮奖励，本轮就要帮到至少 2 国。":"每国谈满 3 轮，暂存的支持分才会计入。")]);
+    else rows.push(['.talks-right',"第 "+t.turn+" 轮 · "+accepted.length+" 席同意，目标 "+n+" 席",
       "本轮达标给世界合作加 2 分。第 "+sign+" 轮起可提交。"+(t.turn===G.turnLimit(s)?"结束本轮会直接结算。":"提交前核对本方和四席是否同意。")]);
     return rows;
   }
@@ -16269,7 +16372,7 @@ globalThis.EndGuide=(()=>{
       const own=G.terms(s),yes=G.accepting(s);
       const i=s.seats.find(k=>!yes.includes(k));
       const check=(own.concern?own:i!=null?G.terms(s,i):null)?.checks.find(c=>!c.ok);
-      text="本轮同意 "+yes.length+" 席，目标 "+G.turnGoal(s)+" 席。";
+      text=s.rules182?G.roundText(s):"本轮同意 "+yes.length+" 席，目标 "+G.turnGoal(s)+" 席。";
       if(check)text+=(own.concern?"本国":s.ai[i].profile.name)+"的"+check.label+
         (check.op==="≤"?"超出 ":"还差 ")+Math.abs(check.limit-check.value)+"。"+check.hint.replace(/。$/,"")+"。";
       else if(rows.length&&rows.every(r=>!r.checks[0].ok))
@@ -16278,7 +16381,7 @@ globalThis.EndGuide=(()=>{
       else text+="已获全席支持。预留 "+own.required+" "+D.resources[G.latest(s).cost]+"，第 "+G.signRound(s)+" 轮起可提交。";
     }else if(s.phase==="talks"||s.phase==="update")text="先处理当前事件，再核对各席意向。";
     else if(!home.ok) text="优先保住库存和稳定。每级建设计 2 分，开工前也要计入资源消耗。";
-    else if(!world.ok)text="争取逐轮完成同意目标，每轮计 2 分。每个签署席位再计 1 分。";
+    else if(!world.ok)text=s.rules182?"前两轮看你跟各国谈了几轮，后两轮看多少国同意签署。每轮达标加 2 分，每国签署再加 1 分。":"争取逐轮完成同意目标，每轮计 2 分。每个签署席位再计 1 分。";
     else text="两项暂时过线。保留签署资源，兑现承诺，争取 末届全席签署。";
     if(s.coop===1)text=text.replaceAll("共赢起点","三项初判达标").replace("每级建设计 2 分","建设等级合计 × 2/3 向上取整计分");
     return '<p class="score-tip">'+esc(text)+'</p>';
@@ -16294,6 +16397,7 @@ globalThis.EndGuide=(()=>{
       ["伙伴认可",(coop?history(s)+"。":"")+"向每国送达 "+(s.easy?4:5)+" 件。末届签署国和互信伙伴少需 1 件，两项不叠加。"],
       ["共赢","发展与合作各达 65 分（峰会七成、展望三成），获得四国认可。"+(coop?"还需累计签署 "+r.signGoal+" 席，展望实交 "+r.deliveryGoal+" 件。":"")]
     ];
+    if(s.rules182)routes.push(["参会计分","首轮至少与 1 国谈 1 轮，次轮至少与 2 国各谈满 2 轮。第 3、4 轮分别争取 3、4 国同意。每轮达标，世界合作加 2 分。"]);
     if(s.rules173&&!s.easy)routes.push(["政策挑战",Execution.reminder+"结局先将峰会原分和展望分加权，跳过政策挑战只扣一次。"]);
     if(!s.easy)routes.push(["特殊结局","建造、签署、履约和交付等分别计入八项条件。本局可以选择其中一种已达成的结局。"]);
     return '<section class="end-guide"><header>'+G.latest(s).city+'峰会 · '+(s.phase==="ending"?"历届成绩 · 展望起点":"峰会阶段计分")+'</header>'+
@@ -16362,6 +16466,8 @@ globalThis.Corridor=(()=>{
     const contract=plans.map(n=>Math.min(2,n));
     contract[1]+=Math.min(3,Math.floor(s.compliance.fulfill/3));
     if(policy[specialty])contract[specialty]++;
+    const jointStock=s.rules184&&s.path===3?signed.length:null;
+    if(jointStock)contract[1]+=jointStock;
     // 新手的三轮调度仍需覆盖四席，首批补给保证能从零库存开始建站。
     if(easy)[7,10,5,7].forEach((v,i)=>contract[i]+=Math.max(0,v-carry[i]-contract[i]));
     const capacity=buildings.map((v,i)=>G20.baseYield(s,p,i)+v+layout.output[i]);
@@ -16377,7 +16483,7 @@ globalThis.Corridor=(()=>{
     const legacy=coop?[
       "历届库存 "+p.stock.join(" / ")+"，调拨 "+carry.join(" / "),
       "基础、建筑及邻接产能 "+capacity.join(" / ")+"，每轮补给 +"+income.join(" / +"),
-      "履约与政策首批备货 +"+contract.join(" / +")+"，履约 "+s.compliance.fulfill+" 次，违约 "+s.compliance.breach+" 次",
+      (jointStock!=null?"含伙伴支援的首批备货 +":"履约与政策首批备货 +")+contract.join(" / +")+"，履约 "+s.compliance.fulfill+" 次，违约 "+s.compliance.breach+" 次",
       signed.length+" 个签署国的认可要求降低 1 件，初始信用 "+trust0+"，繁忙线路额外占用 "+risk+" 件运力"
     ]:[
       "库存结转 "+p.stock.join(" / ")+"，每轮补给 +"+income.join(" / +"),
@@ -16390,6 +16496,7 @@ globalThis.Corridor=(()=>{
     return {home,homeName:p.profile.name,mapTemplate,seed,relays,targets,origins,strong,requests,
       easy,round:1,rounds:easy?3:6,budget:easy?4:3,ap:easy?4:3,done:false,hubs:{},lines:[],queue:[],waiting:[],history:[],last:null,
       ...(coop?{coop:1,carry,contract,capacity,partnerSupply}:{}),
+      ...(jointStock!=null?{jointStock}:{}),
       stock:carry.map((n,i)=>clamp(n+income[i]+(coop?contract[i]:0),999)),income,trust0,stability,risk,legacy,
       credited:[],signed,delays:0,cards:hand(s),spent:[],policy:null,creditBonus:0};
   }
@@ -17152,6 +17259,7 @@ globalThis.ExpoUI=(()=>{
   function ledger(c){
     const list=G20Data.resources.map((name,i)=>`<tr><th>${name}</th><td>${c.carry[i]}</td><td>+${c.contract[i]}</td><td>${c.capacity[i]}</td><td>+${c.income[i]}</td></tr>`).join("");
     return `<table class="cr-ledger"><thead><tr><th>资源</th><th>调拨</th><th>首批</th><th>产能</th><th>每轮</th></tr></thead><tbody>${list}</tbody></table>
+      ${c.jointStock!=null?"<p>多边协调 · 末届有 "+c.jointStock+" 国签署，伙伴为首批运输提供了 "+c.jointStock+" 件物资。</p>":""}
       <p>${c.partnerSupply?"履约可靠，伙伴为低产能项目补足每轮加成。":"产能达到 12 的项目，每轮补给额外 +1。"}</p>
       <details><summary>查看调拨与补给规则</summary>
       <p>历届库存调拨四分之一，向上取整，每项最多 10。首批按有效协议产出备货，每项最多 2。每 3 次履约加 1 物资，上限 3，政策投入最多的资源加 1。${c.easy?"新手首批补足调拨后的缺口，至少备好财政 7、物资 10、技术 5、外交点 7。":""}</p>
@@ -23612,7 +23720,7 @@ globalThis.ImpactLog=(()=>{
       case "lane":return ["本国 · 财政 +4","本国 · 外交点 +4","本国 · 技术 +5，世界风险 +4","本国 · 稳定 +4"][a]||"";
       case "path":{
         const x=G.paths[a];
-        return x?x.name+" · 下届起增产"+R[x.output]+"，"+R[x.tradeoff]+"基础产能 −2":"";
+        return x?x.name+" · 下届起每期"+G.pathText(s,a):"";
       }
       case "collect":return "本国 · 领取已投产批次，未领取部分在闭幕时自动结算";
       case "build":case "road":case "relocate":case "pause":case "demolish":return "本国 · "+(s.roads?"按运营状态核算产出与维护，已开轮次保持原排期":"按建设规则计入本届经营");
@@ -23975,7 +24083,8 @@ globalThis.Briefing=(()=>{
     const expected=q?q.required:G.openingDue(s);
     const total=t?G.accepting(s).length:0;
     const deadline=G.signRound(s),limit=G.turnLimit(s);
-    const status=t?`本轮目标 ${G.turnGoal(s)} 席 · 当前意向 ${total}/4 · ${q.concern?"我方未达条件":"我方达标"}`:`本届基础预算 ${expected} ${r} · 现有 ${s.player.stock[x.cost]}`;
+    const status=!t?`本届基础预算 ${expected} ${r} · 现有 ${s.player.stock[x.cost]}`:
+      (s.rules182?G.roundText(s):`本轮目标 ${G.turnGoal(s)} 席 · 当前意向 ${total}/4 · `)+(q.concern?"我方未达条件":"我方达标");
     const effect=!G.remaining(s)?"末届部分合作加 4 分，四国全签加 8 分。末届签署国或互信伙伴在展望中少收 1 件即可认可，两项不叠加。":
      s.agreements.some(a=>D.compacts[a.id]===plan)?"同名合作机制已有记录，本届不重复签订。":
      `至少一席加入可启动「${plan.name}」。下届起每届交付 ${plan.due} ${resources[plan.cost]}，如期履约收回 ${plan.yield} ${resources[plan.output]}。违约会中止产出。`;
@@ -23997,7 +24106,9 @@ globalThis.Briefing=(()=>{
       <p>第 ${u.deadline} 轮起可提交公报。第 ${u.limit} 轮结束后自动结算。${t?"本期 "+u.now+"、延期 "+u.later+" "+u.r+"。"+(G.remaining(s)?"":"末届延后款需在本届付清。"):""}</p>
       ${terms?.concern?"<p>我方缺口　"+terms.concern+"</p>":""}
       <p>${u.effect}</p>
-      ${!s.easy&&s.rules173?"<p>为伙伴出牌争取支持或减负，对方会在轮末为公报追加 1 份预算。每国每届最多追加 2 份。</p>":""}
+      ${s.rules182?`<p>点国旗看各国的关注度和签署条件。关注度低于 8 的国家，需要争取更多支持。<br>用政策争取支持、改善关系、援助或减负，每国每轮最多推进 1 次。<br>每少谈一轮，能确认的支持分就比签署要求少 6 分。谈满 3 轮后，暂存的支持分全部计入。</p>
+        <p>本轮出牌帮到的伙伴，可在轮末从预留资源中追加 1 份预算，每届最多 2 份。</p>`:
+        !s.easy&&s.rules173?"<p>为伙伴出牌争取支持或减负，对方会在轮末为公报追加 1 份预算。每国每届最多追加 2 份。</p>":""}
       <details><summary>公报计分与结局条件</summary><p>签署每席 +1，达标每轮 +2。全席提高治理和信誉。${G.remaining(s)?"零签署会少 1 次下届备会行动。":""}</p>
       <p>本国发展和世界合作各需 65 分，另需四国认可。<br>历届峰会占 70%，展望占 30%。
       ${s.coop===1?"<br>累计签署至少 "+Campaign.goals(s).signGoal+" 席，展望交付至少 "+Campaign.goals(s).deliveryGoal+" 件。":""}
@@ -25204,6 +25315,7 @@ globalThis.SummitTasks=(()=>{
   function seat(s,row){
     const x=row.checks[2],d=row.demand,name=who(s,row.i);
     return lines(`${name}的支持分是 ${x.value}，需要 ${x.limit}。`,
+      row.rounds<3&&`已用政策推进 ${row.rounds}/3 轮。${row.pending?"另有 "+row.pending+" 点支持待确认。":""}`,
       `该国可用于签署的${res(s)}有 ${row.checks[1].value}，需要 ${row.required}。`,
       `这次要付 ${row.now}，单次上限是 ${row.limit}。`,
       d&&(d.pledged?`已承诺满足「${d.label}」。`:`${d.label}目前是 ${d.value}，需要 ${d.limit}。`),
@@ -25215,7 +25327,7 @@ globalThis.SummitTasks=(()=>{
   function plan(s){
     const t=s.talk,rows=seatRows(s),mine=G.terms(s),accept=rows.filter(r=>!r.concern);
     const key=[s.actionsTaken.length,s.phase,t.turn,t.ap,t.hand.join(),s.player.stock.join(),
-      ...[mine,...rows].map(x=>[x.now,x.required,x.support,x.checks.map(c=>c.value),x.concern])].join("/");
+      ...[mine,...rows].map(x=>[x.now,x.required,x.support,x.pending,x.rounds,x.checks.map(c=>c.value),x.concern])].join("/");
     const cached=cache.get(s);
     if(cached?.key===key)return cached;
     const dispute=rows.filter(x=>x.concern).sort((a,b)=>gap(a)-gap(b));
@@ -25230,11 +25342,13 @@ globalThis.SummitTasks=(()=>{
         const after=G.terms(copy),to=seatRows(copy);
         if(gap(after)>gap(mine)||to.some((r,j)=>r.concern&&!rows[j].concern))continue;
         const gained=to.filter((x,j)=>!x.concern&&rows[j].concern);
-        const n=(gap(mine)-gap(after))*4+gained.length*20+sum(to.map((x,j)=>gap(rows[j])-gap(x)));
+        const advanced=to.filter((x,j)=>x.rounds>rows[j].rounds);
+        const n=(gap(mine)-gap(after))*4+gained.length*20+advanced.length*5+sum(to.map((x,j)=>gap(rows[j])-gap(x)));
         if(n<=0||n<=(best?.n||0))continue;
         const target=ui("card")+'[data-id="'+a+'"]',fee=G.cardCost(s,id);
         const message="《"+card.name+"》"+(b<0?"作用于全局":"可给"+who(s,b))+"，花 "+card.ap+" 点行动值"+(fee?"与 "+fee+" "+R[card.resource]:"")+
-          "。按直接执行估计，"+(gained.length?names(s,gained.map(x=>x.i))+"转为愿签":G.cardText(s,id));
+          "。按直接执行估计，"+(gained.length?names(s,gained.map(x=>x.i))+"转为愿签":G.cardText(s,id))+
+          (advanced.length?"。可让 "+advanced.length+" 国的磋商各推进一轮。":"");
         best={a,b,id,target,message,n};
       }
     }
@@ -25274,10 +25388,10 @@ globalThis.SummitTasks=(()=>{
     const money=Math.min(s.player.stock[0]+(s.replayingCity&&q?q.output[0]:0),6,Math.floor(k/3));
     const stability=Math.min(Math.max(0,s.player.stability+(q?.stability||0)),Math.floor(k/4));
     const risk=Math.min(Math.max(0,100-s.crisis-(q?.crisis||0)),Math.floor(k/3));
-    return lines(count(s),income(s),
+    return lines(count(s),income(s),s.rules182&&G.roundText(s),
       "愿意签署公报的国家　"+(p.accept.length?names(s,p.accept.map(x=>x.i)):"无"),
       p.dispute.length&&"各国还缺哪些条件？",
-      ...p.rows.filter(x=>x.concern).map(row=>who(s,row.i)+"　"+issues(row)),
+      ...p.rows.filter(x=>x.concern).map(row=>who(s,row.i)+"　"+issues(row)+(row.rounds<3?"，政策磋商 "+row.rounds+"/3 轮":"")),
       p.mine.concern&&"本国　"+issues(p.mine),
       `轮末预计压力　财政−${money}、稳定−${stability}、风险+${risk}。`,
       t.turn>=G.turnLimit(s)?"这是最后一轮，结束后直接结算公报。":"进入下一轮，行动值会刷新，政策牌会重新分配。");
@@ -25445,6 +25559,7 @@ globalThis.SummitTasks=(()=>{
     if(a.now!==b.now)parts.push("当期成本 "+change(a.now,b.now));
     if(a.required!==b.required&&b.now!==b.required)parts.push("应备 "+change(a.required,b.required));
     if(a.support!==b.support)parts.push("支持 "+change(a.support,b.support)+"/"+b.checks[2].limit);
+    if(b.rounds>a.rounds)parts.push("政策磋商 "+b.rounds+"/3 轮");
     if(rel!==s.relations[a.i])parts.push("关系 "+change(rel,s.relations[a.i]));
     if(a.checks[1].value!==b.checks[1].value||a.required!==b.required)
       parts.push("可用"+res(s)+" "+change(a.checks[1].value,b.checks[1].value)+"，需 "+b.required);
@@ -26170,7 +26285,7 @@ globalThis.V17=(()=>{
       return card(x.outcome?"pact":"quiet",x.outcome?x.countries.map(who).join("、")+"在公报上签字。伙伴们将按约定分摊成本。":"代表们没有签字。打开签署记录，看看是哪项条件没谈妥。",x.countries.length+" 席签署 · "+issue.name);
     }
     switch(k){
-      case "path":return card(["market","factory","digital","talk"][a],"下届起，"+R[G.paths[a].output]+"产出增加，"+R[G.paths[a].tradeoff]+"产出减少。配套设施还能提高收益。",item.label,s.player.profile.name,changes(item.rows));
+      case "path":return card(["market","factory","digital","talk"][a],"下届起每期"+G.pathText(s,a)+"。已计入"+D.buildings[G.paths[a].building].name+"的加成。"+G.pathSupply(s,a),item.label,s.player.profile.name,changes(item.rows));
       case "build":{
         const live=s.player.levels[a]>0,buildingName=D.buildings[a].name;
         const local=[31,32,28,30,34,35,33,31,31,31,35,35,29,28,32,30,33];
@@ -26326,6 +26441,7 @@ globalThis.Full171=(()=>{
     if(x.label.startsWith("可用"))return x.label.slice(2)+"还差 "+n;
     if(x.label==="延后安排")return "还需延付 "+n;
     if(x.label==="条款总减负")return "还需减免 "+n;
+    if(x.label==="支持分"&&t.pending)return "政策磋商还差 "+(3-t.rounds)+" 轮";
     return (x.label==="支持分"?"支持":x.label)+"还差 "+n+" 点";
   }
   function explain(s,m,t,old,r){
@@ -26470,7 +26586,8 @@ globalThis.V173=(()=>{
     const [turns,ship]=s.easy?[2,3]:[4,6];
     const steps=[
       ["备会","在地图上点「城市建设」，投运设施领取政策卡。","点「资源获取」补库存，给出牌和签署留足资源。"],
-      ["参会","每届有 "+turns+" 轮谈判。点国旗看各国的签署条件。","用政策卡争取四国同意，第 "+G20.signRound(s)+" 轮起可提交公报。"],
+      s.rules182?["参会","点国旗看条件。每国都要用对口政策谈满 3 轮。","每届共 4 轮，第 3 轮起可提交公报。"]:
+        ["参会","每届有 "+turns+" 轮谈判。点国旗看各国的签署条件。","用政策卡争取四国同意，第 "+G20.signRound(s)+" 轮起可提交公报。"],
       ["2026 展望","用前 "+stops.length+" 届攒下的资源，在 "+ship+" 轮内调运物资。","让四个伙伴都认可交付，兼顾本国发展和世界合作。"]
     ];
     panel("overview173",`<small>G20　/　${s.easy?"新手模式":"完整模式"}　·　本局 ${stops.length} 届</small>
@@ -27083,7 +27200,8 @@ globalThis.V173Art=(()=>{
   }
   function select() {
     const easy=page==="easy-select", all=D.countries.map((_,i)=>i), ids=easy?easyIds:all;
-    const c = D.countries[countryPick];
+    const opening=!easy&&!customMode&&G.createGuided(countryPick,0,scenario);
+    const c=opening?opening.player.profile:D.countries[countryPick];
     const originXY = customMode ? worldCountryXY[customDraft.mapTemplate] : worldCountryXY[countryPick];
     return `<section class="screen-full select-stage${easy?" easy-stage":""}">
       <div class="map-canvas world-canvas select-world">
@@ -27128,16 +27246,16 @@ globalThis.V173Art=(()=>{
           </div>
           <span class="cap-badge" title="单期成本上限">上限 <b>${c.limit}</b></span>
         </div>
-        <div class="res-grid-4">${c.stock.map((v, r) =>
-          `<div class="res-tile tone-${resTone(r)}">${ico("res" + r)}<div><small>${D.resources[r]}</small><b>${v}</b><small>+${c.yield[r]}/期</small></div></div>`).join("")}
+        <div class="res-grid-4">${opening.player.stock.map((v, r) =>
+          `<div class="res-tile tone-${resTone(r)}">${ico("res" + r)}<div><small><span class="first-year">首届</span>${D.resources[r]}</small><b>${v}</b><small>+${G.baseYield(opening,opening.player,r)}/届</small></div></div>`).join("")}
         </div>
         <div class="skill-box">
           <span class="skill-head">${ico("star")}<b>${c.skill[0]}</b><em>${ico("res" + c.skill[1])}${c.skill[2]}</em></span>
           <small>${G.skillText(c)}</small>
         </div>
         <div class="trait-pair">
-          <div class="trait-pos"><b>+</b><span>${c.trait.plus}</span></div>
-          <div class="trait-neg"><b>−</b><span>${c.trait.minus}</span></div>
+          <div class="trait-pos"><b>+</b><span>${c.trait.plus.replace(/类政策少付 2 .+$/,"类政策基础费用 −2")}</span></div>
+          <div class="trait-neg"><b>−</b><span>${c.trait.minus.replace(/类政策多付 2 .+$/,"类政策基础费用 +2")}</span></div>
         </div>
         ${Cooperation.intro(countryPick)}
         <div class="scenario-note">${D.scenarios[scenario].summary}</div>
@@ -27312,7 +27430,7 @@ globalThis.V173Art=(()=>{
       }
 
       const previewPop = isTalks && inSeat && card && (!card.target || aiIdx === seatFocus)
-        ? `<span class="pin-preview${newlyAgreed ? " win" : ""}">${newlyAgreed ? "✓ 达标" : deltaSup ? `+${deltaSup}` : "生效"}</span>` : "";
+        ? `<span class="pin-preview${newlyAgreed ? " win" : ""}">${newlyAgreed ? "✓ 达标" : pv?.advanced?.includes(aiIdx) ? "磋商 "+(term.rounds+1)+"/3" : deltaSup ? `+${deltaSup}` : "生效"}</span>` : "";
 
       return `<button type="button"
         class="nation-pin ${isHost ? "host" : rt.cls}${inSeat ? " seated" : isHost ? "" : " minor"}${ready ? " ready" : ""}${arrears ? " arrears" : ""}${picked ? " picked" : ""}${isTalks && inSeat && card?.target ? " targetable" : ""}"
@@ -27493,14 +27611,15 @@ globalThis.V173Art=(()=>{
       ${isHost && s.path!=null?`<small class="chain-info">发展路线 · ${G.paths[s.path].name}</small>`:""}
       ${reply?`<button class="reply-slip" data-ui="partner-letter" data-id="${aiIdx}"><b>${ico("doc")}伙伴回函　${reply.score}　›</b><small>${reply.status} · ${reply.names.join("、")}</small></button>`:""}
       ${!isHost && G.previousPartner(s,aiIdx)?`<small class="chain-info">曾在${D.issues[G.previousPartner(s,aiIdx).round].city}合作 · 专项订单少交 1</small>`:""}
-      ${term ? `<div class="ins-checks">
+      ${term ? `<div class="ins-checks${s.rules182?" policy-terms":""}">
         <div class="checks-head">
-          <span>签署条件</span>
+          <span>${s.rules182?"政策磋商 "+term.rounds+"/3 轮":"签署条件"}</span>
           <b class="status-pill ${term.concern ? "fail" : "pass"}">${term.concern ? "待协调" : "✓ 已同意"}</b>
         </div>
         <ul class="chk-list">${term.checks.map(x => `<li class="${x.ok ? "pass" : "fail"}">
-          <i>${x.ok ? "✓" : "×"}</i><span>${x.label}</span><b>${x.pledged ? "已诺" : `${x.value}${x.op}${x.limit}`}</b>
+          <i>${x.ok ? "✓" : "×"}</i><span>${x.label}</span><b>${x.pledged ? "已诺" : s.rules182 ? `${x.value} · ${x.op==="≤"?"上限":"需"} ${x.limit}` : `${x.value}${x.op}${x.limit}`}</b>
         </li>`).join("")}</ul>
+        ${term.rounds<3?`<small class="chain-info">${term.next}。${term.pending?"另有 "+term.pending+" 点支持待确认。":""}</small>`:""}
         <div class="ins-quick-actions">
           ${inSeat && !s.talk.bulletin && !s.talk.mission && s.talk.turn<=2?`<button class="btn primary" data-ui="mission" data-id="${aiIdx}">${G.mission(s).name} ↗</button>`:""}
           ${term.demand && !term.demand.ok && Exchange.active(s)?.i!==aiIdx ? actionBtn(`专项承诺 · ${G.pledgeCost(s)}${D.resources[G.latest(s).cost]}`, "pledge", aiIdx, "secondary") : ""}
@@ -27746,9 +27865,10 @@ globalThis.V173Art=(()=>{
       const err=G.error(run,act("path",i));
       const rate=(path,r)=>G.baseYield({...run,path},run.player,r);
       const compare=r=>D.resources[r]+" "+rate(null,r)+" → "+rate(i,r);
+      const other=D.resources.map((_,r)=>r).filter(r=>r!==p.output&&(r===p.tradeoff||rate(i,r)!==rate(null,r)));
       return `<button class="choice-btn" data-move="path" data-a="${i}" data-b="-1" ${err?"disabled":""}>
         <em>${ico("res"+p.output)}</em><div><strong>${p.name} · ${compare(p.output)} / 期</strong>
-        <small>${compare(p.tradeoff)} / 期 · ${D.buildings[p.building].name}前两级各 +1，已计入</small></div><span>${run.path===i?"已选":"↗"}</span></button>`;
+        <small>${other.map(compare).join("，")} / 期 · ${D.buildings[p.building].name}前两级各 +1，已计入</small>${G.pathSupply(run,i)?"<small>"+G.pathSupply(run,i)+"</small>":""}</div><span>${run.path===i?"已选":"↗"}</span></button>`;
     }).join("");
     show("国家发展路线",`<p class="modal-text">${locked?"本局已确定「"+G.paths[run.path].name+"」。":"支付 5 财政（现有 "+run.player.stock[0]+(run.player.stock[0]>=5?" → "+(run.player.stock[0]-5):"")+"），本局锁定，不占行动。下届起还有 "+(G.remaining(run))+" 次生产。"+(run.player.stock[0]<5?" 财政不足。":"")}</p><div class="choice-list">${options}</div>`,"brief");
   }
@@ -27795,7 +27915,7 @@ globalThis.V173Art=(()=>{
 
   function talksDock(s) {
     const t = s.talk, mine = G.terms(s), costRes = D.resources[G.latest(s).cost];
-    const count = G.accepting(s).length, goal = G.turnGoal(s);
+    const {early,count,goal}=G.roundProgress(s);
     const risk = Math.max(0, G.pressure(s) - t.guard);
     const [skillName, r, skillCost] = s.player.profile.skill;
     const signError = G.error(s, act("sign"));
@@ -27847,9 +27967,9 @@ globalThis.V173Art=(()=>{
         </div>
 
         <div class="talks-right brass-panel">
-          <div class="tr-goal" title="本轮目标 ${goal} 席，达标增加世界合作。整届共识需本方与四席均同意。">
+          <div class="tr-goal" title="${G.roundText(s)}达标增加世界合作。整届共识需本方与四席均同意。">
             <span>第 ${t.turn}/${G.turnLimit(s)} 轮</span>
-            <b>同意 ${count}/4 <small>${count>=goal?"本轮达标":"还差"+(goal-count)+"席"}</small></b>
+            <b>${early?"谈满"+goal+"轮":"同意"} ${count}/4 <small>${count>=goal?"本轮达标":"还差"+(goal-count)+"席"}</small></b>
           </div>
           <div class="tr-btns">
             ${btn(s.talk.turn<G.signRound(s)?G.signRound(s)+"轮起提交":"提交公报", 'data-ui="sign"', { type: readyToSign ? "primary glow" : "secondary", disabled: !!signError, tooltip: signError })}
@@ -27945,7 +28065,7 @@ globalThis.V173Art=(()=>{
     const summaries=run.settlements.map(s=>[s.issue,s.rounds]);
     if(["talks","update"].includes(run.phase))summaries.push([run.round,run.talk.rounds]);
     return summaries.flatMap(([k,rounds])=>rounds.filter(r=>r.responses && (round<0 || k===round)).map(r=>`<details class="reports">
-      <summary>${D.issues[k].city} · 第 ${r.turn} 轮　同意 ${r.count}/4 · 目标 ${r.goal}</summary>
+      <summary>${D.issues[k].city} · 第 ${r.turn} 轮　${r.early?"谈满"+r.goal+"轮":"同意"} ${r.count}/4 · 目标 ${r.goal}</summary>
       ${r.responses.map(x=>`<div>${dispatchText(x)}<small>${esc(x.concern||"回应后同意")}</small></div>`).join("")}</details>`)).reverse().join("");
   }
   const partnerNames=(s,ids)=>ids.map(i=>s.ai[i].profile.name).join("、");
@@ -28171,12 +28291,12 @@ globalThis.V173Art=(()=>{
   }
 
   function guide() {
-    const rules=page==="run"?run:{edition:17,rules173:true,scenario:page==="select"?scenario:0};
+    const rules=page==="run"?run:{edition:17,rules173:true,rules182:true,scenario:page==="select"?scenario:0};
     if(page==="easy-select")return show("新手模式",'<p class="modal-text">点国旗选择代表团，或点「自定义国家」。<br>本局随机参加两届峰会。<br>先建城市、攒资源，再用政策卡争取四国签署。<br>每届谈两轮，政策小游戏可以直接跳过。<br>进入 2026 展望后，在三轮内向四国调运物资。<br>新手模式可解锁 4 种常规结局。</p>');
     show("玩法与攻略", `<div class="learn-links">${page==="run"&&run.edition===17?'<button type="button" class="btn secondary" data-ui="letters">现场回信</button>':""}${page==="run"&&!demoRun?'<button type="button" data-ui="secretary" class="btn secondary">代表团秘书</button>':""}<button type="button" class="btn primary" data-ui="advice">${page==="run"?"本局推荐攻略":"完整模式攻略"}</button>${page==="run"||page==="select"?'<button type="button" class="btn secondary" data-ui="live-guide">查看现场指引</button>':""}
       ${practice&&page==="run"?'<button class="btn quiet" data-ui="practice-undo">撤回操作</button><button class="btn quiet" data-ui="practice-new">重开练习</button><button class="btn quiet" data-ui="home">退出练习</button>':""}${page==="run"?'<button type="button" class="btn quiet" data-ui="scoring">结局推演</button>':""}</div>${page==="home"?'<div class="guide-trials"><button class="btn secondary" data-ui="rev-demo">试玩公报修订</button><button class="btn secondary" data-ui="interest-demo">试玩末届取舍</button><small>均保留原存档</small></div>':""}<ul class="guide-compact">
       ${page==="home"||rules.easy?"<li><b>新手模式</b>　随机参加两届峰会。每届谈两轮，争取四国签署。跳过政策小游戏仍按 100% 执行。可解锁 4 种常规结局。</li>":""}
-      ${page==="home"||page==="select"||run?.edition===17&&!rules.easy?`<li><b>完整模式</b>　每届谈四轮，第三轮起可以提交。<br>完成一次政策小游戏后可跳过。${Execution.reminder}<br>每级投运设施带来 1 点签署支持。技术储备达 20、稳定达 65 各加 1 点，国力加成合计上限 6 点。<br>在「${D.scenarios[rules.scenario].name}」下，2022 至 2025 年签署所需的支持分别为 ${D.issues.map((_,r)=>G.supportGoal(rules,r)).join("、")} 点。<br>2023 年开放航运、投资与国内诉求，2024 年开放双边提案与贸易。</li>`:""}
+      ${page==="home"||page==="select"||run?.edition===17&&!rules.easy?`<li><b>完整模式</b>　每届谈四轮，第三轮起可以提交。<br>${rules.rules182?"关注度低于 8 的国家需要更多支持。向同一国打出对口政策，每轮最多推进一次。<br>谈满三轮，暂存的支持分全部计入。其他签署条件也要达标。<br>":""}完成一次政策小游戏后可跳过。${Execution.reminder}<br>每级投运设施带来 1 点签署支持。技术储备达 20、稳定达 65 各加 1 点，国力加成合计上限 6 点。<br>在「${D.scenarios[rules.scenario].name}」下，2022 至 2025 年签署所需的支持分别为 ${D.issues.map((_,r)=>G.supportGoal(rules,r)).join("、")} 点。<br>2023 年开放航运、投资与国内诉求，2024 年开放双边提案与贸易。</li>`:""}
       <li><b>备会</b>　完成 2 次行动。资源获取补库存，投运建筑可获得配套政策。</li>
       <li><b>建设</b>　点选地块，R 旋转，空格或回车确认。${rules.easy?"新手模式会自动接路和供电。":"接通政府路网后产出。"}</li>
       <li><b>谈判</b>　先处理突发，再选政策。单国牌点国旗，全局牌点两次。</li>
@@ -28193,7 +28313,7 @@ globalThis.V173Art=(()=>{
       .map(([k, l]) => btn(l, `data-ui="codex-tab" data-id="${k}"`, { type: codex === k ? "primary" : "quiet" })).join("");
     const body = {
       countries: () => D.countries.map((c, i) => `<article class="cx-item">${flagSvg(i, "flag-sm")}<div><b>${c.name}</b><small>${c.skill[0]} · ${c.trait.plus}</small></div></article>`).join(""),
-      policies: () => D.cards.map((c, i) => `<article class="cx-item" data-policy="${i}"><div><b>${c.name}</b><small>${c.ap} 行动 · ${c.cost ? "基础费用 " + D.resources[c.resource] + " " + c.cost : "免资源"} · ${G.cardText(null, i)}</small></div></article>`).join(""),
+      policies: () => D.cards.map((c, i) => `<article class="cx-item" data-policy="${i}"><div><b>${c.name}</b><small>${c.ap} 行动 · ${c.cost ? D.resources[c.resource]+" "+(page==="run"?G.cardCost(run,i):"基础 "+c.cost) : "免资源"} · ${G.cardText(page==="run"?run:null, i)}</small></div></article>`).join(""),
       agreements: () => D.compacts.map(c => `<article class="cx-item"><div><b>${c.name}</b><small>${compactText(c)}</small></div></article>`).join(""),
       summits: () => D.issues.map(x => `<article class="cx-item"><div><b>${x.year} ${x.city}</b><small>${x.name}</small>${sourceLink(x)}</div></article>`).join("")
     }[codex]();
@@ -28380,7 +28500,7 @@ globalThis.V173Art=(()=>{
     const raw = run ? JSON.stringify(Campaign.snapshot(run), null, 2) : safeGet(SAVE);
     if (!raw) return;
     const a = document.createElement("a"), url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
-    a.href = url; a.download = "共识G20-v18.1-" + JSON.parse(raw).seed + ".json"; a.click();
+    a.href = url; a.download = "共识G20-v18.4-" + JSON.parse(raw).seed + ".json"; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -28499,6 +28619,7 @@ globalThis.V173Art=(()=>{
     const el=e.target.closest("[data-move],[data-ui]");
     if(!el || el.disabled || !run || el.contains(e.relatedTarget)) return;
     const {ui,move,a,b,id}=el.dataset;
+    if(move==="path"&&matchMedia("(hover: none)").matches)return;
     let m;
     if(move==="mission"&&el.closest(".aid173")||move==="invest"||move==="bargain"&&+b===2)return;
     if(move==="bulletin"&&run.talk?.turn===2&&Partnerships.info(run)?.stage==="signed")return;
@@ -28559,6 +28680,7 @@ globalThis.V173Art=(()=>{
       const parts=p.effects.filter(e=>!p.support||e.kind!=="support").map(e=>
         (["aid","ease","exempt"].includes(e.kind)?who:"")+e.text);
       if(p.support)parts.push(`支持 ${p.support.from} → ${p.support.to} / ${p.support.limit}`);
+      if(p.advanced?.length)parts.push(`${p.advanced.length} 国磋商各推进 1 轮`);
       return `<span><b>${label}</b> ${esc(parts.join(" · "))}${s.coop&&p.gains.length?" · "+partnerNames(s,p.gains)+"加入":""}</span>`;
     }
     const budget=p=>Commitments.shortage(s,p.outlook)||D.resources[p.outlook.r]+"余 "+p.remainder;
@@ -28584,7 +28706,7 @@ globalThis.V173Art=(()=>{
       tip=s.ai[extra[0]].profile.name+"最早转为同意 · 完整挑战 "+needed(false)+" 分"+(fast?(short==null?" · 快局达不到":" · 快局 "+short+" 分"):"");
     }
     if(!tip && direct.gains.length)tip="直接执行即可争取 "+partnerNames(s,direct.gains);
-    if(!tip && count>=G.turnGoal(s))tip="本轮席位已达标。留意轮末压力，保留本国签署预算。";
+    if(!tip && G.roundProgress(s).met)tip="本轮目标已达成。留意轮末压力，保留本国签署预算。";
     return {preview:`<strong>${price}</strong>`+line("直接",direct)+line("满分",full),
       quickPreview:fast?line("快局满分",fast):"",
       advice:`<b>${esc(summary)}</b>${tip?`<span class="${gap||!direct.eligible?"warning":""}">${esc(tip)}</span>`:""}`};
